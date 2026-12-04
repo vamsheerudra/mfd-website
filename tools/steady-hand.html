@@ -55,6 +55,9 @@ button,.btn{font:inherit;cursor:pointer}
 .side button:hover{background:rgba(255,255,255,.1);color:#fff}
 .side button.on{background:#E87722;color:#fff}
 .side .ic{width:20px;text-align:center}
+.side .navgrp{font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#7f95bd;font-weight:700;padding:14px 12px 4px}
+.side button.navtoggle{margin-top:12px;font-size:12.5px;opacity:.8;border:1px dashed rgba(255,255,255,.25);justify-content:center}
+.mbackup{display:none}
 .side .count{margin-left:auto;font-size:11px;background:var(--rust);color:#fff;border-radius:10px;padding:1px 7px}
 main{padding:22px clamp(14px,1.8vw,32px) 30px;min-width:0}
 h2{margin:0 0 4px;font-size:22px}
@@ -141,7 +144,16 @@ tr.detail td{background:var(--paper2);padding:14px}
 .modal h3{margin:0 0 8px}
 .modal .row{justify-content:flex-end;margin-top:16px}
 @media(max-width:780px){
-  body{padding:10px 6px 30px}
+  body{padding:0 0 74px}
+  .top .status,.top .btns .btn:not(.mbackup){display:none}
+  .mbackup{display:inline-flex !important}
+  .site-head-in{height:56px}.back-bar{padding:6px 14px}
+  .side{position:fixed;left:0;right:0;bottom:0;z-index:40;border-top:1px solid rgba(255,255,255,.18);gap:2px}
+  .side button{flex-direction:column;gap:2px;padding:6px 10px;font-size:11px;min-width:66px;justify-content:center;position:relative}
+  .side .navgrp{display:none}
+  .side .count{position:absolute;top:1px;right:10px;margin:0}
+  .side button.navtoggle{border:0;min-width:80px;opacity:.85}
+  #toast{bottom:84px}
   .app{grid-template-columns:1fr}
   .side{flex-direction:row;overflow-x:auto;padding:8px}
   main{padding:16px 14px 24px}
@@ -191,6 +203,7 @@ tr.detail td{background:var(--paper2);padding:14px}
     <div class="brand"><h1>Steady Hand</h1><small>Tasks, habits and focus, one small step at a time</small></div>
     <div class="status" id="status"></div>
     <div class="btns">
+      <button class="btn mbackup" data-view="backup">💾 Backup</button>
       <button class="btn navy" data-act="export">⬇ Export</button>
       <button class="btn goldb" data-act="exportcsv">⬇ Export CSV</button>
       <button class="btn" data-act="import">⬆ Import</button>
@@ -221,9 +234,9 @@ tr.detail td{background:var(--paper2);padding:14px}
 var NS='ledger_steadyhand_';
 /* one-time migration from the earlier 'mellowflow' key names */
 try{var OLD='ledger_mellowflow_';if(!localStorage.getItem(NS+'saved_probe')){Object.keys(localStorage).forEach(function(k){if(k.indexOf(OLD)===0){var nk=NS+k.slice(OLD.length);if(localStorage.getItem(nk)===null)localStorage.setItem(nk,localStorage.getItem(k))}});localStorage.setItem(NS+'saved_probe','1')}}catch(e){}
-var KEYS={tasks:NS+'tasks_v1',habits:NS+'habits_v1',sessions:NS+'sessions_v1',moods:NS+'moods_v1',inbox:NS+'inbox_v1',events:NS+'events_v1',rewards:NS+'rewards_v1',prefs:NS+'prefs_v1',
+var KEYS={tasks:NS+'tasks_v1',habits:NS+'habits_v1',sessions:NS+'sessions_v1',moods:NS+'moods_v1',inbox:NS+'inbox_v1',events:NS+'events_v1',reviews:NS+'reviews_v1',goals:NS+'goals_v1',hotm:NS+'hotm_v1',rewards:NS+'rewards_v1',prefs:NS+'prefs_v1',
   timer:NS+'timer_v1',changes:NS+'changes_since_export_v1',saved:NS+'last_saved_v1',exp:NS+'last_export_v1',ab:NS+'autobackup_interval_v1',lastab:NS+'last_autobackup_v1'};
-var DATA_KEYS=['tasks','habits','sessions','moods','inbox','rewards','prefs','events'];
+var DATA_KEYS=['tasks','habits','sessions','moods','inbox','rewards','prefs','events','reviews','goals','hotm'];
 var mem={};
 function lsGet(k){try{var v=localStorage.getItem(k);return v}catch(e){return mem[k]===undefined?null:mem[k]}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=String(v)}}
@@ -231,9 +244,9 @@ function lsDel(k){try{localStorage.removeItem(k)}catch(e){delete mem[k]}}
 function jget(k,def){try{var v=lsGet(k);return v?JSON.parse(v):def}catch(e){return def}}
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function defaults(){return {
-  tasks:[],habits:[],sessions:[],moods:[],inbox:[],events:[],
+  tasks:[],habits:[],sessions:[],moods:[],inbox:[],events:[],reviews:[],goals:[],hotm:[],
   rewards:{log:[],claims:[],menu:[{id:'r1',name:'Favourite snack',cost:30},{id:'r2',name:'30 min guilt-free scrolling',cost:50},{id:'r3',name:'One episode of a show',cost:80},{id:'r4',name:'A proper treat',cost:200}]},
-  prefs:{projects:['Personal','Work','Home','Study'],focusMin:25,breakMin:5,staleAfter:25,nudge:true,nudgeEvery:60,introSeen:false}
+  prefs:{projects:['Personal','Work','Home','Study'],focusMin:25,breakMin:5,staleAfter:50,nudge:true,nudgeEvery:60,introSeen:false}
 }}
 var D={};
 function loadAll(){var d=defaults();DATA_KEYS.forEach(function(k){var v=jget(KEYS[k],null);D[k]=v===null?d[k]:v});
@@ -277,7 +290,7 @@ function confirmBox(title,msg,okLabel,danger){
 }
 
 /* ---------- rewards / xp ---------- */
-function award(ref,xp,why){var L=D.rewards.log;if(L.some(function(e){return e.ref===ref}))return;L.push({id:uid(),ref:ref,xp:xp,why:why,ts:new Date().toISOString(),day:today()});persist('rewards');toast('+'+xp+' XP · '+why)}
+function award(ref,xp,why){var L=D.rewards.log;if(L.some(function(e){return e.ref===ref}))return;L.push({id:uid(),ref:ref,xp:xp,why:why,ts:new Date().toISOString(),day:today()});persist('rewards');toast('+'+xp+' points · '+why)}
 function revoke(ref){var L=D.rewards.log,n=L.length;D.rewards.log=L.filter(function(e){return e.ref!==ref});if(D.rewards.log.length!==n)persist('rewards')}
 function totalXP(){return D.rewards.log.reduce(function(a,e){return a+e.xp},0)}
 function levelOf(xp){return 1+Math.floor(Math.sqrt(xp/40))}
@@ -477,8 +490,198 @@ function habitBest(h){
 }
 function toggleHabit(id,date){
   var h=D.habits.filter(function(x){return x.id===id})[0];if(!h)return;var i=h.dates.indexOf(date);
-  if(i>-1){h.dates.splice(i,1);persist('habits');revoke('habit:'+id+':'+date)}
+  if(i>-1){h.dates.splice(i,1);h.lite=(h.lite||[]).filter(function(x){return x!==date});persist('habits');revoke('habit:'+id+':'+date)}
   else{h.dates.push(date);persist('habits');if(date===today()||date>=addDays(today(),-1))award('habit:'+id+':'+date,5+Math.min(habitStreak(h),10),h.name+' check-in')}
+}
+
+
+/* ---------- never miss twice, minimum version ---------- */
+function schedDaysBefore(h,from,n){var out=[],d=addDays(from,-1),g=0,c=h.created||'0000-00-00';while(out.length<n&&d>=c&&g<400){if(sched(h,d))out.push(d);d=addDays(d,-1);g++}return out}
+function habitMiss(h){
+  var t0=today();if(h.dates.indexOf(t0)>-1||!sched(h,t0))return '';
+  var p=schedDaysBefore(h,t0,2);if(!p.length||h.dates.indexOf(p[0])>-1)return '';
+  return (p.length>1&&h.dates.indexOf(p[1])<0)?'twice':'once';
+}
+function habitNote(h){
+  var m=habitMiss(h);if(!m)return '';
+  return m==='once'?'<span class="chip amber">Missed once. Don\'t miss twice.</span>':'<span class="chip rust">Missed twice. Restart small'+(h.min?': '+esc(h.min):'')+'</span>';
+}
+function isLite(h,d){return (h.lite||[]).indexOf(d)>-1}
+function roughDay(id,date){
+  var h=D.habits.filter(function(x){return x.id===id})[0];if(!h||h.dates.indexOf(date)>-1)return;
+  h.dates.push(date);h.lite=h.lite||[];h.lite.push(date);persist('habits');
+  if(date>=addDays(today(),-1))award('habit:'+id+':'+date,3,h.name+' (minimum version)');
+  toast('Minimum version counts. Streak kept 🌱');
+}
+function roughBtn(h){return (h.min&&h.dates.indexOf(today())<0&&sched(h,today()))?'<button class="btn sm ghost" data-act="rough" data-id="'+h.id+'" title="Rough day? Do the minimum version: '+esc(h.min)+'">Rough day</button>':''}
+
+/* ---------- weekly review ---------- */
+function rvEnd(){return U.rvEnd||today()}
+function localDay(iso){return isoOf(new Date(iso))}
+function sundayDue(){var t0=today();return dow(t0)===0&&!D.reviews.some(function(r){return r.end===t0})}
+function habitReview(h,from,end){
+  var s=[],d=from,c=h.created||'0000-00-00',t0=today();
+  while(d<=end){if(sched(h,d)&&d>=c)s.push(d);d=addDays(d,1)}
+  var done=0,runs=[],cur=[];
+  s.forEach(function(x){
+    var did=h.dates.indexOf(x)>-1;if(did)done++;
+    if(!did&&x<t0)cur.push(x);else{if(cur.length>1)runs.push(cur);cur=[]}
+  });
+  if(cur.length>1)runs.push(cur);
+  return {name:h.name,sched:s.length,done:done,runs:runs};
+}
+function rvStats(end){
+  var from=addDays(end,-6),inR=function(d){return d>=from&&d<=end};
+  return {from:from,end:end,
+    done:D.tasks.filter(function(t){return t.done&&t.doneAt&&inR(localDay(t.doneAt))}).length,
+    open:D.tasks.filter(function(t){return !t.done&&t.due&&t.due<=end&&t.due<today()}).length,
+    focus:D.sessions.filter(function(x){return inR(x.day)}).reduce(function(a,x){return a+(x.min||0)},0),
+    xp:D.rewards.log.filter(function(e){return e.ts&&inR(localDay(e.ts))}).reduce(function(a,e){return a+(e.xp||0)},0),
+    habits:D.habits.map(function(h){return habitReview(h,from,end)})};
+}
+function saveReview(q,v){
+  var end=rvEnd(),r=D.reviews.filter(function(x){return x.end===end})[0];
+  if(!r){if(!v.trim())return;r={id:uid(),end:end,q1:'',q2:'',q3:''};D.reviews.push(r)}
+  if(r[q]===v)return;r[q]=v;r.updated=new Date().toISOString();persist('reviews');toast('Review saved');
+}
+
+
+/* ---------- quarter plan ---------- */
+function quarterStart(d){var p=d.split('-'),m=+p[1]-1;return p[0]+'-'+pad(Math.floor(m/3)*3+1)+'-01'}
+function quarterEnd(qs){var d=pISO(qs);return isoOf(new Date(d.getFullYear(),d.getMonth()+3,0))}
+function activeGoals(){var t0=today();return D.goals.filter(function(g){return !g.archived&&quarterEnd(g.qs)>=t0&&g.qs<=t0})}
+function goalStats(g){
+  var qs=g.qs,qe=quarterEnd(qs),t0=today(),cut=t0<=qe?addDays(t0,-1):qe;
+  var ht=0,hd=0,he=0,tt=0,td=0,te=0;
+  (g.habits||[]).forEach(function(id){
+    var h=D.habits.filter(function(x){return x.id===id})[0];if(!h)return;
+    var d=(h.created&&h.created>qs)?h.created:qs,n=0;
+    while(d<=qe&&n<400){if(sched(h,d)){var did=h.dates.indexOf(d)>-1;ht++;if(did)hd++;if(d<=cut||(d===t0&&did))he++}d=addDays(d,1);n++}
+  });
+  var pr=(g.projects||[]).map(function(x){return x.toLowerCase()});
+  D.tasks.forEach(function(t){
+    if(!t.project||!t.due||t.due<qs||t.due>qe||pr.indexOf(t.project.toLowerCase())<0)return;
+    tt++;if(t.done)td++;if(t.due<=cut||(t.due===t0&&t.done))te++;
+  });
+  var total=ht+tt,done=hd+td,exp=he+te,end=t0<qe?t0:qe,elapsed=dayDiff(qs,end)+1,daysLeft=Math.max(0,dayDiff(t0,qe));
+  var ratio=exp?done/exp:null,st;
+  if(!total)st='none';else if(elapsed<7||exp<3)st='early';else st=ratio>=1?'ahead':ratio>=.85?'on':ratio>=.6?'behind':'restart';
+  var L={none:['Not linked yet','slate'],early:['Too early to tell','slate'],ahead:['Ahead of pace','teal'],on:['On track','teal'],behind:['A bit behind','amber'],restart:['Time for a small restart','amber']}[st];
+  var proj=ratio===null?null:Math.min(1,ratio);
+  return {nTasks:tt,nHabitDays:ht,total:total,done:done,exp:exp,pct:total?Math.round(100*done/total):0,pace:total?Math.round(100*exp/total):0,st:st,label:L[0],cls:L[1],daysLeft:daysLeft,
+    projPct:proj===null?null:Math.round(proj*100),projCount:proj===null?null:Math.round(proj*total),remaining:Math.max(0,total-done),qs:qs,qe:qe,over:t0>qe}
+}
+function goalBar(s){
+  return '<div style="position:relative;height:12px;background:#dfe6ef;border-radius:8px;margin:8px 0 6px"><div style="width:'+s.pct+'%;height:100%;background:var(--teal);border-radius:8px"></div>'+(s.total?'<div title="Where you would be today if everything due so far was done" style="position:absolute;left:'+Math.min(99,s.pace)+'%;top:-4px;height:20px;width:3px;background:var(--navy);border-radius:2px"></div>':'')+'</div>';
+}
+function goalOfTask(t){if(!t.project)return null;var p=t.project.toLowerCase();return activeGoals().filter(function(g){return (g.projects||[]).some(function(x){return x.toLowerCase()===p})})[0]||null}
+function goalOfHabit(h){return activeGoals().filter(function(g){return (g.habits||[]).indexOf(h.id)>-1})[0]||null}
+function goalChip(g){if(!g)return '';var s=goalStats(g);return '<span class="chip teal" title="Counts toward your quarter goal: '+esc(g.title)+'">🎯 '+esc(g.title.length>24?g.title.slice(0,23)+'…':g.title)+(s.total?' · '+s.pct+'%':'')+'</span> '}
+function goalsStrip(){
+  var gs=activeGoals();if(!gs.length)return '';
+  return '<div class="panel"><div class="row"><div class="label" style="margin:0">Quarter plan</div><button class="btn sm ghost" data-view="quarter" style="margin-left:auto">Open</button></div>'
+   +gs.map(function(g){var s=goalStats(g);return '<div style="margin-top:8px"><div class="row"><b style="font-size:13.5px">'+esc(g.title)+'</b><span class="chip '+s.cls+'" style="margin-left:auto">'+s.label+'</span></div>'+goalBar(s)+'</div>'}).join('')+'</div>';
+}
+function goalResult(g,s){
+  var a;
+  if(s.st==='none')a='Link a habit or a project below to see where you are heading.';
+  else if(s.over)a='The quarter is over. You finished '+s.pct+'% of what you planned.';
+  else if(s.st==='early')a='Too early to tell. Check back after a week of data.';
+  else{
+    a=s.projPct>=100?'You are on course to finish everything you planned.':'You will finish about <b>'+s.projPct+'%</b> of what you planned (around '+s.projCount+' of '+s.total+' check-ins and tasks).';
+    if(s.remaining>0&&s.daysLeft>0&&s.projPct<100)a+=' To finish all of it you would need about '+(s.remaining/s.daysLeft).toFixed(1)+' a day for the '+s.daysLeft+' days left.';
+  }
+  var b=g.miss?esc(g.miss).replace(/\n/g,'<br>'):'<span class="muted">Not written yet. Press Edit and describe what would happen if this goal fails.</span>';
+  return '<div class="grid g2" style="margin-top:10px"><div style="background:var(--teal-tint);border-radius:10px;padding:10px 12px"><div class="label">If you keep this pace</div><div style="font-size:13.5px">'+a+'</div></div>'
+   +'<div style="background:var(--rust-tint);border-radius:10px;padding:10px 12px"><div class="label">If you miss</div><div style="font-size:13.5px">'+b+'</div>'+(g.rule?'<div style="font-size:13px;margin-top:8px"><b>If-then rule:</b> '+esc(g.rule)+'</div>':'')+'</div></div>';
+}
+function goalEditor(g){
+  var projs=D.prefs.projects.slice();(g.projects||[]).forEach(function(p){if(projs.indexOf(p)<0)projs.push(p)});
+  return '<div data-gid="'+g.id+'" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">'
+   +'<div class="label">Goal</div><input type="text" data-gf="title" value="'+esc(g.title)+'" style="width:100%">'
+   +'<div class="label" style="margin-top:10px">Why do I want this?</div><input type="text" data-gf="why" value="'+esc(g.why||'')+'" style="width:100%" placeholder="The real reason, not the method. e.g. Freedom and independence">'
+   +'<div class="label" style="margin-top:10px">How will I feel when I get there?</div><input type="text" data-gf="feel" value="'+esc(g.feel||'')+'" style="width:100%">'
+   +'<div class="label" style="margin-top:10px">If I miss it: imagine the last day of the quarter and this failed. What happened?</div><textarea rows="3" data-gf="miss" placeholder="Name every fear: too busy, lost interest, a bad week, something outside my control…">'+esc(g.miss||'')+'</textarea>'
+   +'<div class="label" style="margin-top:10px">If-then rule</div><input type="text" data-gf="rule" value="'+esc(g.rule||'')+'" style="width:100%" placeholder="If X happens, I will do Y. e.g. If I miss two days, I do the minimum version on day three">'
+   +'<div class="label" style="margin-top:10px">Habits that move this goal</div><div class="row">'+(D.habits.length?D.habits.map(function(h){return '<label class="chip" style="cursor:pointer"><input type="checkbox" data-glink="habit" data-v="'+h.id+'"'+((g.habits||[]).indexOf(h.id)>-1?' checked':'')+'> '+esc(h.name)+'</label>'}).join(''):'<span class="muted">No habits yet.</span>')+'</div>'
+   +'<div class="label" style="margin-top:10px">Projects whose tasks move this goal</div><div class="row">'+projs.map(function(p){return '<label class="chip" style="cursor:pointer"><input type="checkbox" data-glink="project" data-v="'+esc(p)+'"'+((g.projects||[]).indexOf(p)>-1?' checked':'')+'> '+esc(p)+'</label>'}).join('')+'</div>'
+   +(function(){var gs=goalStats(g);return '<div class="hint" style="margin-top:8px">Counting <b>'+gs.nTasks+'</b> task'+(gs.nTasks===1?'':'s')+' and <b>'+gs.nHabitDays+'</b> habit day'+(gs.nHabitDays===1?'':'s')+' this quarter. A task counts when its Project is ticked above and it has a due date in the quarter.</div>'})()
+   +'<div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn danger sm" data-act="delgoal" data-id="'+g.id+'">Delete goal</button><button class="btn primary" data-act="editgoal" data-id="'+g.id+'">Done editing</button></div></div>';
+}
+function viewQuarter(){
+  var t0=today(),qs=quarterStart(t0),qe=quarterEnd(qs),left=dayDiff(t0,qe);
+  var live=D.goals.filter(function(g){return !g.archived}),past=D.goals.filter(function(g){return g.archived});
+  var h='<h2>Quarter plan</h2><p class="sub">'+fmtDate(qs)+' to '+fmtDate(qe)+' · '+left+' day'+(left===1?'':'s')+' left. Pick up to 5 goals, link the habits and tasks that move them, and see where you stand.</p>';
+  h+=live.length<5?'<div class="panel"><div class="row"><input type="text" id="gtitle" class="grow" placeholder="A goal for this quarter, e.g. Onboard 10 new clients" autocomplete="off"><button class="btn primary" data-act="addgoal">Add goal</button></div><div class="hint" style="margin-top:6px">Fewer goals means more chance of finishing them. Five is the most that fits.</div></div>'
+    :'<div class="panel muted">You have 5 goals, the most that fits. Archive one to add another.</div>';
+  if(!live.length)h+='<div class="panel muted" style="text-align:center">No goals yet. Add one above, then press Edit to say why it matters and link your habits and tasks.</div>';
+  live.forEach(function(g){
+    var s=goalStats(g),ended=quarterEnd(g.qs)<t0;
+    h+='<div class="panel" style="border-left:4px solid var(--teal)"><div class="row"><div class="grow"><b style="font-size:16px">'+esc(g.title)+'</b> <span class="chip '+s.cls+'">'+s.label+'</span>'+(g.why?'<div class="hint">Why: '+esc(g.why)+(g.feel?' · I will feel: '+esc(g.feel):'')+'</div>':'')+'</div>'
+      +'<button class="btn sm" data-act="editgoal" data-id="'+g.id+'">'+(U.goalEdit===g.id?'Close':'Edit')+'</button></div>'
+      +(ended?'<div class="banner" style="margin:8px 0"><span>This goal belongs to the quarter that ended on '+fmtDate(quarterEnd(g.qs))+'. You finished '+s.pct+'%.</span><button class="btn primary sm" data-act="carrygoal" data-id="'+g.id+'">Carry into this quarter</button><button class="btn sm" data-act="archgoal" data-id="'+g.id+'">Archive</button></div>':'')
+      +goalBar(s)+'<div class="hint">'+(s.total?'<b>'+s.pct+'%</b> done · the dark marker shows where you would be today if everything due so far was done ('+s.pace+'%) · '+s.daysLeft+' day'+(s.daysLeft===1?'':'s')+' left':'Nothing linked yet.')+'</div>'
+      +goalResult(g,s)+(U.goalEdit===g.id?goalEditor(g):'')
+      +(!ended&&U.goalEdit!==g.id?'<div class="row" style="margin-top:8px;justify-content:flex-end"><button class="btn sm ghost" data-act="archgoal" data-id="'+g.id+'">Archive</button></div>':'')+'</div>';
+  });
+  if(past.length)h+='<div class="panel"><div class="label">Past goals</div><div class="list">'+past.map(function(g){var s=goalStats(g);return '<div><div class="grow"><b>'+esc(g.title)+'</b><div class="hint">'+fmtDate(g.qs)+' to '+fmtDate(quarterEnd(g.qs))+' · finished '+s.pct+'%</div></div><button class="btn sm ghost danger" data-act="delgoal" data-id="'+g.id+'">✕</button></div>'}).join('')+'</div></div>';
+  h+='<div class="hint">This shows consistency: how much of what you planned you actually did. It cannot tell you whether you reached the final result, so look at that yourself in the weekly review.</div>';
+  return h;
+};
+
+
+/* ---------- habit of the month ---------- */
+function hotmEnd(r){return addDays(r.start,29)}
+function hotmStats(r){
+  var h=D.habits.filter(function(x){return x.id===r.habitId})[0];if(!h)return null;
+  var t0=today(),end=hotmEnd(r),from=(h.created&&h.created>r.start)?h.created:r.start,d=from,n=0,tot=0,el=0,done=0;
+  while(d<=end&&n<60){if(sched(h,d)){tot++;var did=h.dates.indexOf(d)>-1;if(did)done++;if(d<t0||(d===t0&&did))el++;}d=addDays(d,1);n++}
+  var day=Math.max(1,Math.min(30,dayDiff(r.start,t0)+1));
+  return {h:h,day:day,over:t0>end,future:t0<r.start,tot:tot,done:done,el:el,pct:el?Math.round(100*Math.min(done,el)/el):0,left:Math.max(0,dayDiff(t0,end))};
+}
+function hotmActive(){return D.hotm.filter(function(r){return !r.ended})}
+function hotmChip(h){var r=hotmActive().filter(function(x){return x.habitId===h.id})[0];if(!r)return '';var s=hotmStats(r);return s?'<span class="chip olive" title="Your habit of the month">🌱 Day '+s.day+' of 30</span> ':''}
+function hotmGrid(r,s){
+  var t0=today(),h=s.h,out='';
+  for(var i=0;i<30;i++){
+    var d=addDays(r.start,i),sc=sched(h,d),on=h.dates.indexOf(d)>-1,lt=isLite(h,d),miss=sc&&!on&&d<t0,fut=d>t0;
+    var st=fut?'opacity:.25':!sc?'opacity:.3':lt?'background:var(--amber);border-color:var(--amber)':miss?'background:var(--rust-tint);border-color:#e3b9ad':'';
+    out+='<div class="dcell" style="min-width:34px">'+(i+1)+'<br><button class="cb '+(on?'on':'')+'" style="'+st+'" title="'+fmtDate(d)+(lt?' (minimum version)':'')+'"'+(fut?' disabled':' data-act="habit" data-id="'+h.id+'" data-d="'+d+'"')+'>'+(on?(lt?'½':'✓'):'')+'</button></div>';
+  }
+  return '<div class="days" style="flex-wrap:wrap;gap:6px 4px;margin:8px 0">'+out+'</div>';
+}
+function hotmFinish(id,decision){
+  var r=D.hotm.filter(function(x){return x.id===id})[0];if(!r)return;
+  r.ended=true;r.decision=decision;r.endedOn=today();
+  if(decision!=='replace'){D.hotm.push({id:uid(),habitId:r.habitId,start:today(),round:(r.round||1)+1,problem:r.problem,enjoy:r.enjoy,reward:r.reward,ended:false,decision:'',created:today()})}
+  persist('hotm');
+  toast(decision==='keep'?'Kept. A new 30-day round has started.':decision==='adjust'?'New 30-day round started. Update the minimum version or the reward below.':'Round closed. Choose your next habit above.');
+}
+function habTabs(active){return '<div class="row" style="margin-bottom:12px"><button class="btn '+(active==='habits'?'navy':'')+'" data-view="habits">My habits</button><button class="btn '+(active==='hotm'?'navy':'')+'" data-view="hotm">🌱 Habit of the month</button></div>'}
+function viewHotm(){
+  var t0=today(),act=hotmActive(),past=D.hotm.filter(function(r){return r.ended}).sort(function(a,b){return a.start<b.start?1:-1}).slice(0,10);
+  var used=act.map(function(r){return r.habitId}),avail=D.habits.filter(function(h){return used.indexOf(h.id)<0});
+  var h='<h2>Habit of the month</h2><p class="sub">Protect one habit for 30 days before you add another. Habits take weeks to settle. For some people it is under three weeks, for others many months.</p>'+habTabs('hotm');
+  if(!D.habits.length)h+='<div class="panel muted" style="text-align:center">You need a habit first. Add one on the Habits page, then come back to choose it.</div>';
+  else if(!avail.length)h+='<div class="panel muted">All your habits are already on this page. Add a new habit on the Habits page to start another.</div>';
+  else h+='<div class="panel"><div class="label">Start a 30-day round</div><div class="row"><select id="hmHabit" class="grow">'+avail.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>'}).join('')+'</select><input type="date" id="hmStart" value="'+t0+'"><input type="text" id="hmProblem" class="grow" placeholder="What problem will this fix? (optional)"><button class="btn primary" data-act="hotmadd">Start 30 days</button></div>'
+    +'<div class="hint" style="margin-top:6px">'+(act.length?'One at a time works best, but you can run more than one if you need to. ':'')+'Pick the habit that answers your biggest obstacle right now.</div></div>';
+  act.forEach(function(r){
+    var s=hotmStats(r);
+    if(!s){h+='<div class="panel"><div class="row"><div class="grow muted">This habit was deleted from the Habits page.</div><button class="btn sm danger" data-act="hotmdel" data-id="'+r.id+'">Remove</button></div></div>';return}
+    var over=s.over;
+    h+='<div class="panel" style="border-left:4px solid var(--olive)" data-hid="'+r.id+'"><div class="row"><div class="grow"><b style="font-size:16px">'+esc(s.h.name)+'</b> <span class="chip olive">'+(s.future?'Starts '+fmtDate(r.start):over?'Round '+(r.round||1)+' complete':'Day '+s.day+' of 30')+'</span> '+(r.round>1?'<span class="chip">round '+r.round+'</span> ':'')+goalChip(goalOfHabit(s.h))+habitNote(s.h)
+      +(r.problem?'<div class="hint">Fixes: '+esc(r.problem)+'</div>':'')+'</div>'+roughBtn(s.h)+'<button class="btn sm ghost danger" data-act="hotmdel" data-id="'+r.id+'" title="Remove from this page">✕</button></div>'
+      +'<div class="hint"><b>'+s.pct+'%</b> of scheduled days done so far ('+s.done+' of '+s.tot+' in this round) · streak '+habitStreak(s.h)+' · '+(over?'round finished':s.left+' day'+(s.left===1?'':'s')+' left')+'</div>'
+      +hotmGrid(r,s)+'<div class="hint">Tap a day to tick or untick it. ½ means you did the minimum version.</div>'
+      +'<div class="grid g2" style="margin-top:10px"><div><div class="label">How can I make it enjoyable?</div><input type="text" data-hf="enjoy" value="'+esc(r.enjoy||'')+'" style="width:100%" placeholder="A favourite playlist, a good spot, a friend to join"></div>'
+      +'<div><div class="label">What will I reward myself with?</div><input type="text" data-hf="reward" value="'+esc(r.reward||'')+'" style="width:100%" placeholder="Earn it: a small treat only after the habit is done"></div></div>'
+      +(over?'<div class="banner" style="margin-top:12px"><span>Your 30 days are up. Look at the numbers above, then make one call: keep it, adjust it, or replace it.</span><button class="btn primary sm" data-act="hotmkeep" data-id="'+r.id+'">Keep</button><button class="btn sm" data-act="hotmadjust" data-id="'+r.id+'">Adjust</button><button class="btn sm" data-act="hotmreplace" data-id="'+r.id+'">Replace</button></div>':'')
+      +'</div>';
+  });
+  if(!act.length&&avail.length)h+='<div class="panel muted" style="text-align:center">No habit of the month yet. Choose one above to start your first 30 days.</div>';
+  if(past.length)h+='<div class="panel"><div class="label">Past rounds</div><div class="list">'+past.map(function(r){var s=hotmStats(r);return '<div><div class="grow"><b>'+esc(s?s.h.name:'Deleted habit')+'</b> <span class="chip">round '+(r.round||1)+'</span><div class="hint">'+fmtDate(r.start)+' to '+fmtDate(hotmEnd(r))+(s?' · '+s.done+' of '+s.tot+' days':'')+' · decision: '+esc(r.decision||'none')+'</div></div><button class="btn sm ghost danger" data-act="hotmdel" data-id="'+r.id+'">✕</button></div>'}).join('')+'</div></div>';
+  return h;
 }
 
 /* ---------- focus timer ---------- */
@@ -547,19 +750,33 @@ function eventsTick(){
 
 /* ---------- UI state ---------- */
 var U={view:'today',sort:{k:'due',d:1},filter:{q:'',status:'open',project:'',pri:''},expanded:null,tlDate:today(),heat:'all',quick:''};
-var NAV=[['today','🏠','Today'],['tasks','✅','Tasks'],['focus','⏱','Focus'],['habits','🔥','Habits'],['timeline','🗓','Timeline'],['events','🎉','Events'],['dump','🧠','Brain dump'],['mood','🙂','Mood'],['rewards','🏆','Rewards'],['backup','💾','Backup'],['help','❓','How to use']];
+var NAV=[['today','🏠','Today','Daily'],['tasks','✅','Tasks','Daily'],['focus','⏱','Focus','Daily'],['habits','🔥','Habits','Daily'],['quarter','🎯','Quarter plan','Plan'],['review','📝','Weekly review','Plan'],['timeline','🗓','Timeline','Plan'],['events','🎉','Events','Plan'],['dump','🧠','Brain dump','Extras'],['mood','🙂','Mood','Extras'],['rewards','🏆','Rewards','Extras'],['backup','💾','Backup','More'],['help','❓','How to use','More']];
+var SIMPLE_NAV=['today','tasks','focus','habits','help'];
+function simpleOn(){return D.prefs.simple===undefined?!(D.tasks.length||D.habits.length||D.sessions.length||D.goals.length):!!D.prefs.simple}
+function initPrefs(){
+  var has=!!(D.tasks.length||D.habits.length||D.sessions.length||D.goals.length),ch=false;
+  if(D.prefs.simple===undefined){D.prefs.simple=!has;ch=true}
+  if(D.prefs.setupDone===undefined){D.prefs.setupDone=has;ch=true}
+  if(ch)lsSet(KEYS.prefs,JSON.stringify(D.prefs));
+}
 function renderNav(){
-  var od=D.tasks.filter(isOverdue).length,evn=eventsDue().length;
-  $('#nav').innerHTML=NAV.map(function(n){return '<button class="'+(U.view===n[0]?'on':'')+'" data-view="'+n[0]+'"><span class="ic">'+n[1]+'</span>'+n[2]+(n[0]==='tasks'&&od?'<span class="count">'+od+'</span>':'')+(n[0]==='events'&&evn?'<span class="count" style="background:var(--amber)">'+evn+'</span>':'')+(n[0]==='focus'&&T.status==='run'?'<span class="count" style="background:var(--amber)">●</span>':'')+'</button>'}).join('');
+  var od=D.tasks.filter(isOverdue).length,evn=eventsDue().length,rvd=sundayDue(),simple=simpleOn(),cur=U.view==='hotm'?'habits':U.view,last='';
+  var items=NAV.filter(function(n){return !simple||SIMPLE_NAV.indexOf(n[0])>-1||n[0]===cur});
+  $('#nav').innerHTML=items.map(function(n){
+    var lab=(!simple&&n[3]!==last)?'<div class="navgrp">'+n[3]+'</div>':'';last=n[3];
+    return lab+'<button class="'+(cur===n[0]?'on':'')+'" data-view="'+n[0]+'"><span class="ic">'+n[1]+'</span>'+n[2]+(n[0]==='tasks'&&od?'<span class="count">'+od+'</span>':'')+(n[0]==='review'&&rvd?'<span class="count" style="background:var(--amber)">!</span>':'')+(n[0]==='events'&&evn?'<span class="count" style="background:var(--amber)">'+evn+'</span>':'')+(n[0]==='focus'&&T.status==='run'?'<span class="count" style="background:var(--amber)">●</span>':'')+'</button>'}).join('')
+   +'<button class="navtoggle" data-act="togglesimple">'+(simple?'＋ Show all pages':'− Show fewer pages')+'</button>';
 }
 var VIDEO_URL='https://youtube.com/shorts/QvJwVRSsoH8';
 var SNZ=NS+'nudge_snooze';
+var BSNZ=NS+'backup_snooze';
 function overdueList(){return D.tasks.filter(isOverdue)}
+function backupBannerOn(){return changes()>=D.prefs.staleAfter&&!((parseInt(lsGet(BSNZ),10)||0)>Date.now())}
 function renderNudge(){
   var el=$('#nudge');if(!el)return;var od=overdueList();
   var snoozed=(parseInt(lsGet(SNZ),10)||0)>Date.now();
   document.title=(od.length&&D.prefs.nudge?'('+od.length+' overdue) ':'')+'Steady Hand';
-  if(!D.prefs.nudge||!od.length||snoozed){el.innerHTML='';return}
+  if(!D.prefs.nudge||!od.length||snoozed||backupBannerOn()){el.innerHTML='';return}
   var small=od.slice().sort(function(a,b){return (a.est||999)-(b.est||999)})[0];
   el.innerHTML='<div class="banner" style="background:var(--rust-tint);border-bottom-color:#e3b9ad"><span>⏰ <b>'+od.length+' overdue task'+(od.length>1?'s':'')+'</b> — no pressure. Pick the smallest one and give it just 5 minutes: <i>'+esc(small.title)+'</i></span><button class="btn primary sm" data-act="focustask" data-id="'+small.id+'">▶ Just 5 minutes</button><button class="btn sm" data-act="viewoverdue">View overdue</button><button class="btn sm ghost" data-act="snooze">Snooze 1h</button></div>';
 }
@@ -570,21 +787,25 @@ function nudgeTick(){
   if(!snoozed&&Date.now()-lastNudge>=D.prefs.nudgeEvery*60000){lastNudge=Date.now();notify(od.length+' overdue task'+(od.length>1?'s':'')+' — try just 5 minutes on the smallest one.');toast('⏰ '+od.length+' overdue — try just 5 minutes');}
   renderNudge();
 }
-function render(){renderNav();refreshStatus();renderNudge();var v=VIEWS[U.view];$('#main').innerHTML=v();if(AFTER[U.view])AFTER[U.view]();window.scrollTo&&0}
+function render(){initPrefs();renderNav();refreshStatus();renderNudge();var v=VIEWS[U.view];$('#main').innerHTML=v();if(AFTER[U.view])AFTER[U.view]();window.scrollTo&&0}
 function refreshStatus(){
   var sv=lsGet(KEYS.saved),n=changes();
   $('#status').innerHTML='<div>'+(sv?'Saved <b>'+fmtStamp(sv)+'</b>':'Nothing saved yet')+'</div><div>'+n+' change'+(n===1?'':'s')+' since last export</div>';
   var b=$('#banner');
-  if(n>=D.prefs.staleAfter)b.innerHTML='<div class="banner"><span>⚠ You have <b>'+n+'</b> unsaved-to-file changes since your last backup. Export a copy so you do not lose your data.</span><button class="btn primary sm" data-act="export">Back up now</button></div>';
+  var bsn=(parseInt(lsGet(BSNZ),10)||0)>Date.now();
+  if(n>=D.prefs.staleAfter&&!bsn)b.innerHTML='<div class="banner"><span>⚠ You have <b>'+n+'</b> changes that are not in a backup file yet. Export a copy so you do not lose your data.</span><select id="bkSnooze" class="btn sm" title="Hide this reminder for a while" style="padding:6px 8px"><option value="">Snooze…</option><option value="1">1 hour</option><option value="day">Rest of today</option><option value="72">3 days</option><option value="168">1 week</option></select><button class="btn primary sm" data-act="export">Back up now</button></div>';
   else b.innerHTML='';
+  renderNudge();
 }
 
 /* ---------- views ---------- */
 var VIEWS={},AFTER={};
+VIEWS.quarter=viewQuarter;
+VIEWS.hotm=viewHotm;
 function clockNow(){var n=new Date(),h=n.getHours(),ap=h>=12?'PM':'AM';h=h%12;if(h===0)h=12;return h+':'+pad(n.getMinutes())+':'+pad(n.getSeconds())+' '+ap}
 function hello(){var h=new Date().getHours();return h<5?'Still up':h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
 function taskLine(t){
-  return '<div><button class="cb '+(t.done?'on':'')+'" data-act="toggle" data-id="'+t.id+'">'+(t.done?'✓':'')+'</button><div class="grow"><a href="#" data-act="expand-go" data-id="'+t.id+'" title="Open this task" style="color:inherit;font-weight:600;text-decoration:none;border-bottom:1px dotted var(--brass)'+(t.done?';text-decoration:line-through;color:var(--ink-soft)':'')+'">'+esc(t.title)+'</a> '+(t.time?'<span class="chip teal">'+fmtTime(t.time)+'</span> ':'')+estChip(t)+(t.pri===3?'<span class="chip rust">High</span> ':'')+(owedInfo(t)?owedChip(t):isOverdue(t)?'<span class="chip rust">overdue '+fmtDate(t.due)+'</span>':'')+'</div><button class="btn sm" data-act="focustask" data-id="'+t.id+'" title="Start a 5-minute focus">▶ 5 min</button></div>';
+  return '<div><button class="cb '+(t.done?'on':'')+'" data-act="toggle" data-id="'+t.id+'">'+(t.done?'✓':'')+'</button><div class="grow"><a href="#" data-act="expand-go" data-id="'+t.id+'" title="Open this task" style="color:inherit;font-weight:600;text-decoration:none;border-bottom:1px dotted var(--brass)'+(t.done?';text-decoration:line-through;color:var(--ink-soft)':'')+'">'+esc(t.title)+'</a> '+(t.time?'<span class="chip teal">'+fmtTime(t.time)+'</span> ':'')+goalChip(goalOfTask(t))+estChip(t)+(t.pri===3?'<span class="chip rust">High</span> ':'')+(owedInfo(t)?owedChip(t):isOverdue(t)?'<span class="chip rust">overdue '+fmtDate(t.due)+'</span>':'')+'</div><button class="btn sm" data-act="focustask" data-id="'+t.id+'" title="Start a 5-minute focus">▶ 5 min</button></div>';
 }
 function focusMinutesOn(day){return D.sessions.filter(function(s){return s.day===day}).reduce(function(a,s){return a+s.min},0)}
 VIEWS.today=function(){
@@ -596,22 +817,23 @@ VIEWS.today=function(){
   var cand=over.concat(due).concat(undated).sort(function(a,b){return (a.est||999)-(b.est||999)})[0];
   var bars='',mx=1,days=[];for(var i=6;i>=0;i--){var d=addDays(t0,-i);var m=focusMinutesOn(d);days.push([d,m]);if(m>mx)mx=m}
   bars=days.map(function(x){return '<div><span>'+(x[1]||'')+'</span><div class="b '+(x[0]===t0?'am':'')+'" style="height:'+Math.round(80*x[1]/mx)+'px"></div><span>'+DOW[dow(x[0])]+'</span></div>'}).join('');
-  var lastMood=D.moods.length?D.moods[D.moods.length-1]:null;
+  var lastMood=D.moods.length?D.moods[D.moods.length-1]:null,sc=setupCard(),fresh=!!sc;
   return '<h2>'+hello()+' 👋</h2><p class="sub">'+DOW[dow(t0)]+', '+fmtDate(t0)+' · <b id="nowClock">'+clockNow()+'</b> — one small step at a time.</p>'
   +(D.prefs.introSeen?'':'<div class="panel" style="border-left:4px solid var(--brass)"><div class="row"><div class="grow"><div class="label">New here?</div><b>Watch the 1-minute intro video</b><div class="hint">A quick tour of how Steady Hand helps you stop putting things off. Opens on YouTube in a new tab.</div></div><a class="btn primary" href="'+VIDEO_URL+'" target="_blank" rel="noopener noreferrer" data-act="watchvid">▶ Watch video</a><button class="btn sm ghost" data-act="dismissvid" title="Hide this">✕</button></div></div>')
   +(function(){var ds=eventsDue().slice(0,5);if(!ds.length)return '';return '<div class="panel" style="border-left:4px solid var(--amber)"><div class="row"><div class="label" style="margin:0">Coming up</div><button class="btn sm ghost" style="margin-left:auto" data-view="events">All events →</button></div><div class="list">'+ds.map(function(x){return '<div><div class="grow">'+evLabel(x)+'</div><span class="chip '+(x.days===0?'rust':'amber')+'">'+evWhen(x.days)+'</span></div>'}).join('')+'</div></div>'})()
-  +'<div class="grid g4" style="margin-bottom:16px">'
+  +sc
+  +(fresh?'':'<div class="grid g4" style="margin-bottom:16px">'
    +'<div class="tile t"><div class="n">'+due.length+'</div><div class="l">due today</div></div>'
    +'<div class="tile r"><div class="n '+(over.length?'rust':'')+'">'+over.length+'</div><div class="l">overdue</div></div>'
    +'<div class="tile a"><div class="n">'+hdone+'/'+hs.length+'</div><div class="l">habits today</div></div>'
-   +'<div class="tile b"><div class="n">'+fmtMin(focusMinutesOn(t0))+'</div><div class="l">focus today</div></div></div>'
-  +'<div class="panel"><div class="row"><div><div class="label">Level '+lv+'</div><b>'+xp+' XP</b> <span class="muted">· '+activityStreak()+'-day streak 🔥 · balance '+balance()+' pts</span></div><div class="grow"><div class="bar"><i style="width:'+pct+'%"></i></div></div></div></div>'
+   +'<div class="tile b"><div class="n">'+fmtMin(focusMinutesOn(t0))+'</div><div class="l">focus today</div></div></div>')
+  +(fresh?'':'<div class="panel"><div class="row"><div><div class="label">Level '+lv+'</div><b>'+xp+' points earned</b> <span class="muted">· '+activityStreak()+'-day streak 🔥 · '+balance()+' to spend</span></div><div class="grow"><div class="bar"><i style="width:'+pct+'%"></i></div></div></div></div>')
   +'<div class="panel"><div class="label">Add a task</div><div class="row"><input type="text" id="tquick" class="grow" placeholder="e.g. Pay electricity bill tomorrow 6pm 10 min" autocomplete="off"><button class="btn primary" data-act="todayadd">Add task</button></div><div id="tprev" class="row" style="margin-top:8px;min-height:24px"><span class="hint">Dates, times, durations and projects are picked up automatically.</span></div></div>'
   +(cand?'<div class="panel" style="border-left:4px solid var(--teal)"><div class="label">Stuck? Start here</div><div class="row"><div class="grow"><b>'+esc(cand.title)+'</b><div class="hint">Just do 5 minutes. You can stop after that.</div></div><button class="btn primary" data-act="focustask" data-id="'+cand.id+'">▶ Just 5 minutes</button></div></div>':'<div class="panel" style="border-left:4px solid var(--teal)"><div class="label">Stuck? Start here</div><div class="row"><div class="grow"><b>Just 5 minutes</b><div class="hint">No task needed. Start the timer, do anything useful, stop after 5 if you want.</div></div><button class="btn primary" data-act="just5go">▶ Just 5 minutes</button></div></div>')
-  +'<div class="grid g2"><div class="panel"><div class="label">Today\'s tasks</div><div class="list">'+((over.concat(due,doneToday)).map(taskLine).join('')||'<div class="muted">Nothing due today. Add a task from the Tasks page, or enjoy the calm.</div>')+'</div></div>'
-  +'<div class="panel"><div class="label">Habits today</div><div class="list">'+(hs.map(function(h){var on=h.dates.indexOf(t0)>-1;return '<div><button class="cb '+(on?'on':'')+'" data-act="habit" data-id="'+h.id+'" data-d="'+t0+'">'+(on?'✓':'')+'</button><div class="grow">'+esc(h.name)+'</div><span class="chip amber">🔥 '+habitStreak(h)+'</span></div>'}).join('')||'<div class="muted">No habits yet — add one on the Habits page.</div>')+'</div></div></div>'
-  +'<div class="grid g2"><div class="panel"><div class="label">Focus minutes — last 7 days</div><div class="flexbars">'+bars+'</div></div>'
-  +'<div class="panel"><div class="label">Check-in</div>'+(lastMood?'<div>Last mood: <span style="font-size:22px">'+MOODS[lastMood.mood-1]+'</span> <span class="muted">'+fmtStamp(lastMood.ts)+'</span></div>':'<div class="muted">No mood logged yet.</div>')+'<div style="margin-top:10px"><button class="btn" data-view="mood">Log mood &amp; energy</button> <button class="btn" data-view="dump">Brain dump ('+D.inbox.length+')</button></div></div></div>';
+  +goalsStrip()+sundayCard()+'<div class="grid g2"><div class="panel"><div class="label">Today\'s tasks</div><div class="list">'+((over.concat(due,doneToday)).map(taskLine).join('')||'<div class="muted">Nothing due today. Add a task from the Tasks page, or enjoy the calm.</div>')+'</div></div>'
+  +'<div class="panel"><div class="label">Habits today</div><div class="list">'+(hs.map(function(h){var on=h.dates.indexOf(t0)>-1;return '<div><button class="cb '+(on?'on':'')+'" data-act="habit" data-id="'+h.id+'" data-d="'+t0+'">'+(on?'✓':'')+'</button><div class="grow">'+esc(h.name)+(on&&isLite(h,t0)?' <span class="chip">minimum version</span>':'')+' '+hotmChip(h)+goalChip(goalOfHabit(h))+habitNote(h)+'</div>'+roughBtn(h)+'<span class="chip amber">🔥 '+habitStreak(h)+'</span></div>'}).join('')||'<div class="muted">No habits yet — add one on the Habits page.</div>')+'</div></div></div>'
+  +(fresh?'':'<div class="grid g2"><div class="panel"><div class="label">Focus minutes — last 7 days</div><div class="flexbars">'+bars+'</div></div>'
+  +'<div class="panel"><div class="label">Check-in</div>'+(lastMood?'<div>Last mood: <span style="font-size:22px">'+MOODS[lastMood.mood-1]+'</span> <span class="muted">'+fmtStamp(lastMood.ts)+'</span></div>':'<div class="muted">No mood logged yet.</div>')+'<div style="margin-top:10px"><button class="btn" data-view="mood">Log mood &amp; energy</button> <button class="btn" data-view="dump">Brain dump ('+D.inbox.length+')</button></div></div></div>');
 };
 
 function taskCmp(a,b){
@@ -636,7 +858,7 @@ function taskTable(){
     var done=t.steps.filter(function(s){return s.done}).length;
     var dueCls=isOverdue(t)?'rust':(t.due===today()&&!t.done?'amber':'');
     h+='<tr class="main '+(t.done?'done':'')+'"><td><button class="cb '+(t.done?'on':'')+'" data-act="toggle" data-id="'+t.id+'">'+(t.done?'✓':'')+'</button></td>'
-      +'<td class="tt"><a href="#" data-act="expand" data-id="'+t.id+'" style="color:inherit;text-decoration:none;font-weight:600">'+esc(t.title)+'</a>'+(owedInfo(t)?' '+owedChip(t):isOverdue(t)?' <span class="chip rust" style="white-space:nowrap">⏰ '+(function(n){return n+' day'+(n===1?'':'s')+' overdue'})(dayDiff(t.due,today()))+'</span>':'')+(t.repeat?' <span class="chip olive">🔁 '+t.repeat+'</span>':'')+(t.spent?' <span class="chip">⏱ '+fmtMin(t.spent)+' focused</span>':'')+'</td>'
+      +'<td class="tt"><a href="#" data-act="expand" data-id="'+t.id+'" style="color:inherit;text-decoration:none;font-weight:600">'+esc(t.title)+'</a>'+(owedInfo(t)?' '+owedChip(t):isOverdue(t)?' <span class="chip rust" style="white-space:nowrap">⏰ '+(function(n){return n+' day'+(n===1?'':'s')+' overdue'})(dayDiff(t.due,today()))+'</span>':'')+(t.repeat?' <span class="chip olive">🔁 '+t.repeat+'</span>':'')+(goalOfTask(t)?' '+goalChip(goalOfTask(t)):'')+(t.spent?' <span class="chip">⏱ '+fmtMin(t.spent)+' focused</span>':'')+'</td>'
       +'<td>'+(t.project?'<span class="chip brass">'+esc(t.project)+'</span>':'')+'</td>'
       +'<td class="'+dueCls+'">'+(t.due?fmtDate(t.due)+(t.time?'<br><small>'+fmtTime(t.time)+'</small>':''):'<span class="muted">—</span>')+'</td>'
       +'<td>'+(t.pri?'<span class="chip '+(t.pri===3?'rust':t.pri===2?'amber':'')+'">'+PRI[t.pri]+'</span>':'<span class="muted">—</span>')+'</td>'
@@ -728,18 +950,51 @@ function heatHtml(hid){
   }
   return '<div class="heat">'+cells+'</div>';
 }
+
+VIEWS.review=function(){
+  var end=rvEnd(),st=rvStats(end),r=D.reviews.filter(function(x){return x.end===end})[0]||{q1:'',q2:'',q3:''};
+  var h='<h2>Weekly review</h2><p class="sub">Fifteen minutes, once a week. Look back, then choose one thing to change. Missing once is fine; missing twice is the pattern to fix.</p>'
+   +'<div class="row" style="margin-bottom:12px"><button class="btn" data-act="rvprev">◀</button><b>'+DOW[dow(st.from)]+' '+fmtDate(st.from)+' to '+DOW[dow(end)]+' '+fmtDate(end)+'</b><button class="btn" data-act="rvnext"'+(end>=today()?' disabled':'')+'>▶</button></div>'
+   +'<div class="grid g4" style="margin-bottom:14px"><div class="tile g"><div class="n">'+st.done+'</div><div class="l">tasks done</div></div>'
+   +'<div class="tile r"><div class="n '+(st.open?'rust':'')+'">'+st.open+'</div><div class="l">tasks still open</div></div>'
+   +'<div class="tile b"><div class="n">'+fmtMin(st.focus)+'</div><div class="l">focus time</div></div>'
+   +'<div class="tile a"><div class="n">'+st.xp+'</div><div class="l">points earned</div></div></div>'
+   +'<div class="panel"><div class="label">Habits this week</div>'
+   +(st.habits.length?'<div class="list">'+st.habits.map(function(x){return '<div><div class="grow"><b>'+esc(x.name)+'</b><div class="hint">'+x.done+' of '+x.sched+' scheduled days'+(x.runs.length?' · <span style="color:var(--rust)">missed twice in a row: '+x.runs.map(function(r){return r.map(function(d){return DOW[dow(d)]+' '+d.slice(8)+'/'+d.slice(5,7)}).join(' & ')}).join('; ')+'</span>':x.sched&&x.done===x.sched?' · perfect week 🎉':'')+'</div></div></div>'}).join('')+'</div>':'<div class="muted">No habits yet. Add one on the Habits page.</div>')+'</div>'
+   +(activeGoals().length?'<div class="panel"><div class="label">Quarter goals</div>'+activeGoals().map(function(g){var s=goalStats(g);return '<div style="margin-top:8px"><div class="row"><b style="font-size:13.5px">'+esc(g.title)+'</b><span class="chip '+s.cls+'" style="margin-left:auto">'+s.label+'</span></div>'+goalBar(s)+'</div>'}).join('')+'</div>':'')
+   +'<div class="panel"><div class="label">Your three questions</div>'
+   +'<div class="label" style="margin-top:6px">1. What did I commit to this week, and how did it go?</div><textarea rows="3" data-rv="q1">'+esc(r.q1)+'</textarea>'
+   +'<div class="label" style="margin-top:12px">2. What did I miss twice or more? Why?</div><textarea rows="3" data-rv="q2" placeholder="Too much on my plate, or does it just need more time? Results in fitness, learning and business show up late.">'+esc(r.q2)+'</textarea>'
+   +'<div class="label" style="margin-top:12px">3. What one thing needs to change next week?</div><textarea rows="3" data-rv="q3" placeholder="Pick one. If it is too big, shrink it.">'+esc(r.q3)+'</textarea>'
+   +'<div class="hint" style="margin-top:8px">Your answers save automatically when you click out of a box.</div></div>';
+  var past=D.reviews.slice().sort(function(a,b){return a.end<b.end?1:-1}).slice(0,8);
+  if(past.length)h+='<div class="panel"><div class="label">Past reviews</div><div class="list">'+past.map(function(x){return '<div><div class="grow"><b>Week ending '+fmtDate(x.end)+'</b><div class="hint">'+esc((x.q3||x.q2||x.q1||'').slice(0,120))+'</div></div><button class="btn sm" data-act="rvopen" data-end="'+x.end+'">Open</button></div>'}).join('')+'</div></div>';
+  return h;
+};
+function setupCard(){
+  if(D.prefs.setupDone)return '';
+  var st=[[D.tasks.length>0,'Add your first task','Type it in plain words in the box below.',''],[D.habits.length>0,'Add a tiny habit','Something small you want to repeat, like a short walk.','<button class="btn sm" data-view="habits">Open Habits</button>'],[D.sessions.length>0,'Try 5 minutes','Press the button to start a short timer. You can stop after 5.','<button class="btn sm" data-act="just5go">▶ Start now</button>']];
+  if(st.every(function(x){return x[0]})){D.prefs.setupDone=true;lsSet(KEYS.prefs,JSON.stringify(D.prefs));return ''}
+  return '<div class="panel" style="border-left:4px solid var(--amber)"><div class="row"><div class="grow"><div class="label">Get started in 3 small steps</div></div><button class="btn sm ghost" data-act="hidesetup" title="Hide this checklist">Hide</button></div>'
+   +st.map(function(x,i){return '<div class="row" style="margin:8px 0"><span class="chip '+(x[0]?'olive':'amber')+'">'+(x[0]?'✓':(i+1))+'</span><div class="grow"><b style="'+(x[0]?'text-decoration:line-through;color:var(--ink-soft)':'')+'">'+x[1]+'</b><div class="hint">'+x[2]+'</div></div>'+(x[0]?'':x[3])+'</div>'}).join('')+'</div>';
+}
+function sundayCard(){
+  if(!sundayDue())return '';
+  return '<div class="panel" style="border-left:4px solid var(--amber)"><div class="row"><div class="grow"><div class="label">Sunday review</div><b>Take 15 minutes to look back at the week</b><div class="hint">See what you did, what you missed twice, and pick one thing to change.</div></div><button class="btn primary" data-view="review">Start review</button></div></div>';
+}
+
 VIEWS.habits=function(){
   var t0=today();
   var days=[];for(var i=13;i>=0;i--)days.push(addDays(t0,-i));
-  return '<h2>Habits</h2><p class="sub">Small and repeatable beats big and occasional. Streaks skip days a habit is not scheduled for.</p>'
-  +'<div class="panel"><div class="row"><input type="text" id="hname" class="grow" placeholder="New habit, e.g. Drink water, Walk 10 minutes"><div class="days" id="hdays">'
-  +DOW.map(function(d,i){return '<button class="chip sel" data-act="hday" data-i="'+i+'">'+d+'</button>'}).join('')+'</div><button class="btn primary" data-act="addhabit">Add habit</button></div><div class="hint" style="margin-top:6px">Tap days to turn them off for habits that are not daily.</div></div>'
+  return '<h2>Habits</h2><p class="sub">Small and repeatable beats big and occasional. Streaks skip days a habit is not scheduled for.</p>'+habTabs('habits')
+  +'<div class="panel"><div class="row"><input type="text" id="hname" class="grow" placeholder="New habit, e.g. Drink water, Walk 10 minutes"><input type="text" id="hmin" class="grow" placeholder="Minimum version for rough days, e.g. Walk 5 minutes"><div class="days" id="hdays">'
+  +DOW.map(function(d,i){return '<button class="chip sel" data-act="hday" data-i="'+i+'">'+d+'</button>'}).join('')+'</div><button class="btn primary" data-act="addhabit">Add habit</button></div><div class="hint" style="margin-top:6px">Tap days to turn them off for habits that are not daily. The minimum version is the tiny version you do on a bad day, so the habit never stops.</div></div>'
   +'<div class="panel"><div class="row" style="margin-bottom:8px"><div class="label" style="margin:0">Activity heatmap · 20 weeks</div><select data-hheat style="margin-left:auto"><option value="all">All habits</option>'+D.habits.map(function(h){return '<option value="'+h.id+'"'+(U.heat===h.id?' selected':'')+'>'+esc(h.name)+'</option>'}).join('')+'</select></div>'+heatHtml(U.heat)+'<div class="hint">Columns are weeks (Sunday first). Darker = more of the scheduled habits done.</div></div>'
   +'<div class="panel">'+(D.habits.map(function(h){
-    return '<div class="hab"><div class="nm"><b>'+esc(h.name)+'</b><div class="hint">'+(!h.days||h.days.length===0||h.days.length===7?'Every day':h.days.map(function(d){return DOW[d]}).join(', '))+'</div></div>'
+    return '<div class="hab"><div class="nm"><b>'+esc(h.name)+'</b><div class="hint">'+(!h.days||h.days.length===0||h.days.length===7?'Every day':h.days.map(function(d){return DOW[d]}).join(', '))+'</div>'+hotmChip(h)+goalChip(goalOfHabit(h))+habitNote(h)+'<input type="text" data-hmin="'+h.id+'" value="'+esc(h.min||'')+'" placeholder="Minimum version for a rough day…" style="margin-top:6px;width:100%;font-size:12.5px"></div>'
     +'<span class="chip amber">🔥 '+habitStreak(h)+' day streak</span><span class="chip">best '+habitBest(h)+'</span>'
-    +'<div class="days">'+days.map(function(d){var on=h.dates.indexOf(d)>-1,sc=sched(h,d);return '<div class="dcell">'+DOW[dow(d)][0]+'<br><button class="cb '+(on?'on':'')+'" style="'+(sc?'':'opacity:.3')+'" title="'+fmtDate(d)+'" data-act="habit" data-id="'+h.id+'" data-d="'+d+'">'+(on?'✓':'')+'</button><div>'+d.slice(8)+'</div></div>'}).join('')+'</div>'
-    +'<button class="btn sm danger ghost" data-act="delhabit" data-id="'+h.id+'">✕</button></div>'}).join('')||'<div class="muted">No habits yet.</div>')+'</div>';
+    +'<div class="days">'+days.map(function(d){var on=h.dates.indexOf(d)>-1,sc=sched(h,d),lt=isLite(h,d);return '<div class="dcell">'+DOW[dow(d)][0]+'<br><button class="cb '+(on?'on':'')+'" style="'+(sc?'':'opacity:.3')+(lt?';background:var(--amber);border-color:var(--amber)':'')+'" title="'+fmtDate(d)+(lt?' (minimum version)':'')+'" data-act="habit" data-id="'+h.id+'" data-d="'+d+'">'+(on?(lt?'½':'✓'):'')+'</button><div>'+d.slice(8)+'</div></div>'}).join('')+'</div>'
+    +roughBtn(h)+'<button class="btn sm danger ghost" data-act="delhabit" data-id="'+h.id+'">✕</button></div>'}).join('')||'<div class="muted">No habits yet.</div>')+'</div>';
 };
 var hdaysSel=[0,1,2,3,4,5,6];
 
@@ -792,13 +1047,13 @@ var BADGES=[['First step','Complete 1 task',function(s){return s.tasks>=1}],['Ge
  ['Habit seed','A 7-day habit streak',function(s){return s.habit>=7}],['Habit tree','A 21-day habit streak',function(s){return s.habit>=21}],['Self-aware','5 mood check-ins',function(s){return s.moods>=5}],['Level 5','Reach level 5',function(s){return s.level>=5}],['Level 10','Reach level 10',function(s){return s.level>=10}]];
 VIEWS.rewards=function(){
   var xp=totalXP(),lv=levelOf(xp),lo=levelStart(lv),hi=levelStart(lv+1),pct=Math.round(100*(xp-lo)/(hi-lo)),st=stats();
-  return '<h2>Rewards</h2><p class="sub">XP for tasks (10+), steps (2), habits (5+), focus (1 per minute), mood check-ins (2). Spend points on rewards you choose.</p>'
-  +'<div class="grid g4" style="margin-bottom:16px"><div class="tile b"><div class="n">Lv '+lv+'</div><div class="l">'+xp+' XP total</div></div><div class="tile t"><div class="n">'+balance()+'</div><div class="l">points to spend</div></div><div class="tile a"><div class="n">'+activityStreak()+'🔥</div><div class="l">day streak</div></div><div class="tile r"><div class="n">'+(hi-xp)+'</div><div class="l">XP to level '+(lv+1)+'</div></div></div>'
+  return '<h2>Rewards</h2><p class="sub">Points for tasks (10+), steps (2), habits (5+), focus (1 per minute), mood check-ins (2). Spend points on rewards you choose.</p>'
+  +'<div class="grid g4" style="margin-bottom:16px"><div class="tile b"><div class="n">Lv '+lv+'</div><div class="l">'+xp+' points total</div></div><div class="tile t"><div class="n">'+balance()+'</div><div class="l">points to spend</div></div><div class="tile a"><div class="n">'+activityStreak()+'🔥</div><div class="l">day streak</div></div><div class="tile r"><div class="n">'+(hi-xp)+'</div><div class="l">points to level '+(lv+1)+'</div></div></div>'
   +'<div class="panel"><div class="bar"><i style="width:'+pct+'%"></i></div></div>'
   +'<div class="grid g2"><div class="panel"><div class="label">Reward menu</div><div class="list">'+(D.rewards.menu.map(function(r){return '<div><div class="grow">'+esc(r.name)+'</div><span class="chip brass">'+r.cost+' pts</span><button class="btn sm primary" data-act="claim" data-id="'+r.id+'"'+(balance()<r.cost?' disabled':'')+'>Claim</button><button class="btn sm ghost danger" data-act="delreward" data-id="'+r.id+'">✕</button></div>'}).join(''))+'</div>'
   +'<div class="row" style="margin-top:10px"><input type="text" id="rname" class="grow" placeholder="New reward"><input type="number" id="rcost" min="1" value="50" style="width:80px"><button class="btn" data-act="addreward">Add</button></div>'
   +(D.rewards.claims.length?'<div class="label" style="margin-top:14px">Claimed</div><div class="hint">'+D.rewards.claims.slice(-5).reverse().map(function(c){return esc(c.name)+' ('+fmtDate(c.ts.slice(0,10))+')'}).join(' · ')+'</div>':'')+'</div>'
-  +'<div class="panel"><div class="label">Recent XP</div><div class="list">'+(D.rewards.log.slice(-10).reverse().map(function(e){return '<div><span class="chip teal">+'+e.xp+'</span><div class="grow">'+esc(e.why)+'</div><span class="muted">'+fmtDate(e.day)+'</span></div>'}).join('')||'<div class="muted">Complete something to earn XP.</div>')+'</div></div></div>'
+  +'<div class="panel"><div class="label">Recent points</div><div class="list">'+(D.rewards.log.slice(-10).reverse().map(function(e){return '<div><span class="chip teal">+'+e.xp+'</span><div class="grow">'+esc(e.why)+'</div><span class="muted">'+fmtDate(e.day)+'</span></div>'}).join('')||'<div class="muted">Complete something to earn points.</div>')+'</div></div></div>'
   +'<div class="panel"><div class="label">Badges</div><div class="badges">'+BADGES.map(function(b){var ok=b[2](st);return '<div class="badge '+(ok?'':'lock')+'"><b>'+(ok?'🏅 ':'🔒 ')+b[0]+'</b><span class="muted">'+b[1]+'</span></div>'}).join('')+'</div></div>';
 };
 
@@ -832,10 +1087,14 @@ VIEWS.help=function(){
   +step(2,'Make tasks tiny','Add tasks in plain words, e.g. “Call the bank tomorrow 4pm 20 min”. Open a task and press ✨ Break it down; press ✂ smaller on any step that still feels big.','tasks')
   +step(3,'Start with “Just 5 minutes”','Stuck? Use the “Stuck? Start here” card on Today. You only commit to 5 minutes and can stop after that. Most of the effort is in starting.','today')
   +step(4,'Work in short bursts','Link the timer to a task and use 25/5 or 15/3.','focus')
-  +step(5,'Reward finishing','Ticking steps and tasks earns XP. Spend points on rewards you choose.','rewards')
+  +step(5,'Reward finishing','Ticking steps and tasks earns points. Spend them on rewards you choose.','rewards')
   +step(6,'Build a daily rhythm','Add one or two tiny habits and give your top task a start time so it shows on the Timeline.','habits')
   +step(7,'Remember special days','Add birthdays, anniversaries and other dates on the Events page. You get a reminder on the Today page before the day.','events')
   +step(8,'When you miss a day','Open a repeating task and choose “If I miss a day”. Skip it is for walking or watering plants. Pile up keeps each missed day until you do it. Catch up the minutes suits study: missed time adds up and is spread over the next days, with a daily limit you set.','tasks')
+  +step(9,'Never miss twice, and plan for bad days','Missing a habit once is fine. Missing it twice is how habits die, so the app flags it. Give each habit a tiny “minimum version” and press Rough day when life gets hard. It counts, and your streak stays.','habits')
+  +step(10,'Review every Sunday','The Weekly review page shows what you did and which habits you missed twice in a row. Answer three short questions and pick one thing to change.','review')
+  +step(11,'Plan your quarter','On the Quarter plan page, add up to five goals for the quarter. Say why each matters, write what would happen if you miss it, then link the habits and projects that move it. The bar shows how much you have done against where you should be today.','quarter')
+  +step(12,'Focus on one habit for a month','On the Habit of the month page, choose the habit that matters most right now and protect it for 30 days. Note how you will make it enjoyable and what you will reward yourself with. When the 30 days are up, decide to keep it, adjust it or replace it.','hotm')
   +'<div class="panel"><div class="label">Good to know</div><div class="hint" style="font-size:13.5px">Everything is saved in this browser only. Use Export on the Backup page now and then, and Import to restore. A banner reminds you after several unsaved changes.</div></div>';
 };
 VIEWS.backup=function(){
@@ -846,7 +1105,7 @@ VIEWS.backup=function(){
   +'<div class="panel"><div class="label">Auto-backup</div><div class="row"><select id="abSel">'+opts([['off','Off'],['6','Every 6 hours'],['24','Daily'],['168','Weekly']],ab)+'</select></div>'
   +'<div class="hint" style="margin-top:8px">Last auto-backup: <b>'+fmtStamp(lsGet(KEYS.lastab)||'')+'</b>.'+(DL?' <b>Note:</b> in this hosted page every save asks for your confirmation, so silent auto-backup is paused here — it works in the downloaded <code>steadyhand.html</code> file.':'')+' While this page is open, a backup file is downloaded quietly when due (only if something changed). Your browser may ask permission for repeated downloads.</div></div>'
   +'<div class="panel"><div class="label">Reminder banner</div><div class="row"><label>Show a banner after <input type="number" id="stale" min="1" value="'+D.prefs.staleAfter+'" style="width:80px"> changes without an export</label></div></div>'
-  +'<div class="panel"><div class="label">Overdue nudges</div><div class="row"><label><input type="checkbox" id="nudgeOn"'+(D.prefs.nudge?' checked':'')+'> Remind me about overdue tasks</label><label>every <select id="nudgeEvery">'+opts([['30','30 min'],['60','1 hour'],['120','2 hours'],['240','4 hours']],D.prefs.nudgeEvery)+'</select></label><button class="btn sm" data-act="notifyperm">🔔 Allow desktop alerts</button></div><div class="hint" style="margin-top:8px">A banner shows on every page while tasks are overdue, the tab title shows the count, and while this page is open you get a gentle toast (and a desktop alert if allowed) at your chosen interval. No XP is ever lost for overdue tasks.</div></div>'
+  +'<div class="panel"><div class="label">Overdue nudges</div><div class="row"><label><input type="checkbox" id="nudgeOn"'+(D.prefs.nudge?' checked':'')+'> Remind me about overdue tasks</label><label>every <select id="nudgeEvery">'+opts([['30','30 min'],['60','1 hour'],['120','2 hours'],['240','4 hours']],D.prefs.nudgeEvery)+'</select></label><button class="btn sm" data-act="notifyperm">🔔 Allow desktop alerts</button></div><div class="hint" style="margin-top:8px">A banner shows on every page while tasks are overdue, the tab title shows the count, and while this page is open you get a gentle toast (and a desktop alert if allowed) at your chosen interval. No points are ever lost for overdue tasks.</div></div>'
   +'<div class="panel"><div class="label">Danger zone</div><button class="btn danger" data-act="reset">New (reset) — clear all data</button></div>';
 };
 
@@ -894,7 +1153,7 @@ function doImportFile(file){
   };r.readAsText(file);
 }
 function doReset(){
-  confirmBox('Reset everything?','This deletes ALL tasks, habits, sessions, moods, inbox items, XP and settings from this browser. Export a backup first if you might want them back.','Delete everything',true).then(function(ok){
+  confirmBox('Reset everything?','This deletes ALL tasks, habits, sessions, moods, inbox items, points and settings from this browser. Export a backup first if you might want them back.','Delete everything',true).then(function(ok){
     if(!ok)return;Object.keys(KEYS).forEach(function(k){lsDel(KEYS[k])});loadAll();
     T={mode:'focus',status:'idle',total:25*60000,remain:25*60000,endAt:0,taskId:'',just5:false};
     D.prefs=defaults().prefs;DATA_KEYS.forEach(function(k){lsSet(KEYS[k],JSON.stringify(D[k]))});lsSet(KEYS.changes,'0');lsSet(KEYS.saved,new Date().toISOString());
@@ -936,6 +1195,22 @@ document.addEventListener('click',function(e){
     case 'todayadd':todayAdd();break;
     case 'toggle':toggleTask(id);render();break;
     case 'forgive':forgive(getTask(id));render();break;
+    case 'togglesimple':D.prefs.simple=!simpleOn();persist('prefs');render();break;
+    case 'hidesetup':D.prefs.setupDone=true;persist('prefs');render();break;
+    case 'hotmadd':(function(){var hid=$('#hmHabit')&&$('#hmHabit').value;if(!hid){toast('Choose a habit');return}var st=($('#hmStart').value)||today();D.hotm.push({id:uid(),habitId:hid,start:st,round:1,problem:($('#hmProblem').value||'').trim(),enjoy:'',reward:'',ended:false,decision:'',created:today()});persist('hotm');toast('30 days started 🌱')})();render();break;
+    case 'hotmkeep':hotmFinish(id,'keep');render();break;
+    case 'hotmadjust':hotmFinish(id,'adjust');render();break;
+    case 'hotmreplace':hotmFinish(id,'replace');render();break;
+    case 'hotmdel':confirmBox('Remove this?','The habit and its history stay on the Habits page. Only this round is removed.','Remove',true).then(function(ok){if(!ok)return;D.hotm=D.hotm.filter(function(x){return x.id!==id});persist('hotm');render()});break;
+    case 'addgoal':var gt=($('#gtitle').value||'').trim();if(!gt){toast('Give the goal a name');break}if(D.goals.filter(function(g){return !g.archived}).length>=5){toast('Five goals is the most that fits');break}var ng={id:uid(),title:gt,why:'',feel:'',miss:'',rule:'',habits:[],projects:[],qs:quarterStart(today()),created:today(),archived:false};D.goals.push(ng);U.goalEdit=ng.id;persist('goals');render();break;
+    case 'editgoal':U.goalEdit=U.goalEdit===id?'':id;render();break;
+    case 'archgoal':(function(g){if(g){g.archived=true;persist('goals');toast('Goal archived')}})(D.goals.filter(function(x){return x.id===id})[0]);render();break;
+    case 'carrygoal':(function(g){if(g){g.qs=quarterStart(today());persist('goals');toast('Carried into this quarter')}})(D.goals.filter(function(x){return x.id===id})[0]);render();break;
+    case 'delgoal':confirmBox('Delete goal?','The habits and tasks stay. Only the goal and its notes are removed.','Delete',true).then(function(ok){if(!ok)return;D.goals=D.goals.filter(function(g){return g.id!==id});persist('goals');render()});break;
+    case 'rough':roughDay(id,today());render();break;
+    case 'rvprev':U.rvEnd=addDays(rvEnd(),-7);render();break;
+    case 'rvnext':var ne=addDays(rvEnd(),7);U.rvEnd=ne>today()?today():ne;render();break;
+    case 'rvopen':U.rvEnd=a.getAttribute('data-end');render();break;
     case 'expand':U.expanded=U.expanded===id?null:id;if(U.view!=='tasks')U.view='tasks';render();break;
     case 'expand-go':var tg=getTask(id);U.expanded=id;U.view='tasks';U.filter.q='';U.filter.project='';U.filter.pri='';if(tg&&tg.done&&U.filter.status==='open')U.filter.status='all';render();break;
     case 'deltask':confirmBox('Delete task?','This removes the task and its steps.','Delete',true).then(function(ok){if(!ok)return;D.tasks=D.tasks.filter(function(t){return t.id!==id});revoke('task:'+id);persist('tasks');U.expanded=null;render()});break;
@@ -948,7 +1223,7 @@ document.addEventListener('click',function(e){
     case 'focustask':T.taskId=id;if(T.status==='idle'||T.mode!=='focus'){tSet('focus',5,true);}T.taskId=id;saveT();tStart();U.view='focus';render();break;
     case 'habit':toggleHabit(id,a.getAttribute('data-d'));render();break;
     case 'hday':var i2=+a.getAttribute('data-i'),p=hdaysSel.indexOf(i2);if(p>-1)hdaysSel.splice(p,1);else hdaysSel.push(i2);a.classList.toggle('sel',hdaysSel.indexOf(i2)>-1);break;
-    case 'addhabit':var hn=$('#hname').value.trim();if(!hn){toast('Give the habit a name');break}D.habits.push({id:uid(),name:hn,days:hdaysSel.length&&hdaysSel.length<7?hdaysSel.slice().sort():[],dates:[],created:today()});persist('habits');render();break;
+    case 'addhabit':var hn=$('#hname').value.trim();if(!hn){toast('Give the habit a name');break}D.habits.push({id:uid(),name:hn,days:hdaysSel.length&&hdaysSel.length<7?hdaysSel.slice().sort():[],dates:[],lite:[],min:($('#hmin').value||'').trim(),created:today()});persist('habits');render();break;
     case 'delhabit':confirmBox('Delete habit?','Its history will be removed.','Delete',true).then(function(ok){if(!ok)return;D.habits=D.habits.filter(function(h){return h.id!==id});D.rewards.log=D.rewards.log.filter(function(e){return e.ref.indexOf('habit:'+id)!==0});persist('habits');persist('rewards');render()});break;
     case 'tlprev':U.tlDate=addDays(U.tlDate,-1);render();break;
     case 'tlnext':U.tlDate=addDays(U.tlDate,1);render();break;
@@ -992,6 +1267,12 @@ document.addEventListener('input',function(e){
 document.addEventListener('change',function(e){
   var t=e.target;
   if(t.id==='evType'&&!U.evEdit){var yr=$('#evYearly'),sy=$('#evYears');if(yr)yr.checked=t.value!=='other';if(sy)sy.checked=t.value!=='other';return}
+  if(t.id==='bkSnooze'){var hrs=t.value==='day'?Math.max(.25,(new Date(new Date().setHours(24,0,0,0))-Date.now())/3600000):parseInt(t.value,10);if(hrs>0){lsSet(BSNZ,String(Date.now()+hrs*3600000));refreshStatus();toast('Backup reminder snoozed for '+t.options[t.selectedIndex].text.toLowerCase())}return}
+  if(t.hasAttribute('data-hf')){var hb=t.closest('[data-hid]'),hr=hb&&D.hotm.filter(function(x){return x.id===hb.getAttribute('data-hid')})[0];if(hr){hr[t.getAttribute('data-hf')]=t.value;persist('hotm')}return}
+  if(t.hasAttribute('data-gf')){var gb=t.closest('[data-gid]'),gg=gb&&D.goals.filter(function(x){return x.id===gb.getAttribute('data-gid')})[0];if(gg){var gv=t.value;if(t.getAttribute('data-gf')==='title'&&!gv.trim())return;gg[t.getAttribute('data-gf')]=t.getAttribute('data-gf')==='title'?gv.trim():gv;persist('goals')}return}
+  if(t.hasAttribute('data-glink')){var gb2=t.closest('[data-gid]'),g2=gb2&&D.goals.filter(function(x){return x.id===gb2.getAttribute('data-gid')})[0];if(g2){var key=t.getAttribute('data-glink')==='habit'?'habits':'projects',arr=g2[key]=g2[key]||[],v2=t.getAttribute('data-v'),ix=arr.indexOf(v2);if(t.checked&&ix<0)arr.push(v2);else if(!t.checked&&ix>-1)arr.splice(ix,1);persist('goals');render()}return}
+  if(t.hasAttribute('data-hmin')){var hh=D.habits.filter(function(x){return x.id===t.getAttribute('data-hmin')})[0];if(hh){hh.min=t.value.trim();persist('habits');render()}return}
+  if(t.hasAttribute('data-rv')){saveReview(t.getAttribute('data-rv'),t.value);return}
   if(t.hasAttribute('data-fl')){U.filter[t.getAttribute('data-fl')]=t.value;$('#tt').innerHTML=taskTable();return}
   if(t.hasAttribute('data-hheat')){U.heat=t.value;render();return}
   if(t.id==='ftask'){T.taskId=t.value;saveT();return}
@@ -1012,7 +1293,7 @@ document.addEventListener('change',function(e){
 });
 
 /* ---------- boot ---------- */
-window.__mf={parseQuick:parseQuick,breakdown:breakdown,D:D,U:U,render:render,nextDue:nextDue,validBackup:validBackup,buildBackup:buildBackup,habitStreak:habitStreak,toggleHabit:toggleHabit,toggleTask:toggleTask,owedInfo:owedInfo,planMin:planMin,policy:policy,forgive:forgive,getTask:getTask,newTask:newTask,totalXP:totalXP};
+window.__mf={parseQuick:parseQuick,breakdown:breakdown,D:D,U:U,render:render,nextDue:nextDue,validBackup:validBackup,buildBackup:buildBackup,habitStreak:habitStreak,toggleHabit:toggleHabit,toggleTask:toggleTask,hotmStats:hotmStats,hotmFinish:hotmFinish,hotmActive:hotmActive,goalStats:goalStats,activeGoals:activeGoals,quarterStart:quarterStart,quarterEnd:quarterEnd,habitMiss:habitMiss,roughDay:roughDay,rvStats:rvStats,habitReview:habitReview,sundayDue:sundayDue,saveReview:saveReview,owedInfo:owedInfo,planMin:planMin,policy:policy,forgive:forgive,getTask:getTask,newTask:newTask,totalXP:totalXP};
 if(T.status==='run'&&T.endAt<=Date.now())tDone();
 if(!lsGet(KEYS.saved)){lsSet(KEYS.saved,new Date().toISOString())}
 initDL(0);
@@ -1020,7 +1301,7 @@ setTimeout(eventsTick,1500);setInterval(eventsTick,1800000);
 render();
 setInterval(tick,500);
 setInterval(autoBackupCheck,60000);
-setInterval(nudgeTick,60000);
+setInterval(nudgeTick,60000);setInterval(function(){var b=$('#banner');if(b&&!b.innerHTML)refreshStatus()},60000);
 setTimeout(autoBackupCheck,3000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
 })();
